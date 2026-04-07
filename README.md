@@ -1,20 +1,103 @@
-<div align="center">
-<img width="1200" height="475" alt="GHBanner" src="https://github.com/user-attachments/assets/0aa67016-6eaf-458a-adb2-6e31a0763ed6" />
-</div>
+# NEX-Dynamic
 
-# Run and deploy your AI Studio app
+**Architettura neurale originale — Motore piccolo + Memoria GPS esterna infinita**
 
-This contains everything you need to run your app locally.
+Autore: alien1493
+Data prima implementazione: 2026-04-07
 
-View your app in AI Studio: https://ai.studio/apps/drive/1V0llS2qpfuWwsrtxIk-iokqBTM5RGGyV
+---
 
-## Run Locally
+## Cos'e' NEX-Dynamic
 
-**Prerequisites:**  Node.js
+NEX-Dynamic e' un'architettura neurale originale basata su un principio diverso dai transformer classici:
 
+> Un motore piccolo (~3M parametri) con una memoria esterna GPS infinita su disco,
+> invece di un modello grande che contiene tutta la conoscenza nei pesi.
 
-1. Install dependencies:
-   `npm install`
-2. Set the `GEMINI_API_KEY` in [.env.local](.env.local) to your Gemini API key
-3. Run the app:
-   `npm run dev`
+Come il cervello umano: un motore compatto che recupera i ricordi rilevanti dal disco quando serve, elabora, poi salva il nuovo ricordo. La conoscenza cresce all'infinito senza riaddestrare il motore.
+
+---
+
+## Caratteristiche
+
+- **3M parametri** addestrabili (vs 1B+ dei transformer classici)
+- **~20MB VRAM** in inferenza (vs 2-20GB di GPT/LLaMA)
+- **Memoria GPS esterna infinita** su disco — cresce senza limiti
+- **Apprendimento continuo** senza catastrophic forgetting
+- **Espansione/compressione dinamica** — piu' neuroni quando serve, poi torna a riposo
+- Peso checkpoint su disco: **~12MB**
+
+---
+
+## Confronto
+
+| Modello | Parametri | VRAM inferenza | Memoria esterna |
+|---|---|---|---|
+| **NEX-Dynamic** | **3M** | **~20MB** | **Si' (infinita)** |
+| Gemini Nano | 1,800M | ~1.5GB | No |
+| Llama 3.2 1B | 1,000M | ~2GB | No |
+| GPT-2 small | 117M | ~500MB | No |
+
+---
+
+## Componenti
+
+| File | Descrizione |
+|---|---|
+| `omega_core.py` | Architettura core: GRU, neuroni spiking, memoria associativa |
+| `nex_engine.py` | Motore base NexEngine + FractalFixed (neuroni virtuali) |
+| `nex_memory.py` | Sistema memoria GPS su disco |
+| `nex_dynamic.py` | Sistema completo: espansione / elaborazione / compressione |
+| `train_italian.py` | Training TBPTT su corpus italiano (57MB) |
+| `NexDynamic_IT.py` | Interfaccia conversazionale italiana |
+| `test_nex.py` | Script di test automatico |
+
+---
+
+## Avvio rapido
+
+```bash
+# Installa dipendenze
+pip install torch datasets numpy
+
+# Addestra su italiano
+python train_italian.py
+
+# Testa la generazione
+python test_nex.py
+
+# Chat interattiva
+python NexDynamic_IT.py
+```
+
+---
+
+## Architettura
+
+### Ciclo di vita per ogni input
+1. **ESPANSIONE** - il GPS cerca i ricordi piu' rilevanti per il contesto corrente
+2. **ELABORAZIONE** - il motore processa usando i ricordi come contesto
+3. **COMPRESSIONE** - salva il nuovo ricordo nella memoria GPS
+
+### FractalFixed (neuroni virtuali)
+Proiezione sinusoidale con omega fisso (Random Fourier Features):
+```
+output = sin(x @ omega + bias)
+```
+8192 neuroni virtuali con costo VRAM quasi zero.
+
+### GPSMemory
+Vettori compressi salvati su disco. Recupero per cosine similarity.
+
+---
+
+## Training italiano
+
+Corpus da 57.3MB:
+- Wikipedia italiano: 47.7MB
+- Dialoghi opus en-it: 2.4MB
+- Istruzioni camoscio: 2.4MB
+- Domande SQuAD-IT: 2.4MB
+- Libri opus_books: 2.4MB
+
+Tecnica: TBPTT (chunk 16 step), batch 32, seq 128, LR 3e-5.

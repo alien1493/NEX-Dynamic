@@ -1,0 +1,5 @@
+{
+  "name": "Python Web IDE & Terminal",
+  "description": "A powerful Python IDE for the web featuring a real Python interpreter (Pyodide), a terminal, and an AI-powered assistant using Gemini.",
+  "requestFramePermissions": []
+}

@@ -1,0 +1,19 @@
+# Checkpoint grandi — non serve nel repo
+*.pt
+*.pth
+
+# Memoria GPS (generata dal training)
+nex_italian_memory/
+nex_memory_store/
+
+# Cache Python
+__pycache__/
+*.pyc
+*.pyo
+
+# Dataset scaricati
+*.json.gz
+*.parquet
+
+# Env
+.env

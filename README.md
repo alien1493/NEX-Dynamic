@@ -46,11 +46,17 @@ Come il cervello umano: un motore compatto che recupera i ricordi rilevanti dal 
 |---|---|
 | `omega_core.py` | Architettura core: GRU, neuroni spiking, memoria associativa |
 | `nex_engine.py` | Motore base NexEngine + FractalFixed (neuroni virtuali) |
-| `nex_memory.py` | Sistema memoria GPS su disco |
-| `nex_dynamic.py` | Sistema completo: espansione / elaborazione / compressione |
+| `nex_memory.py` | Sistema memoria GPS su disco (matrice + dedup + testi) |
+| `nex_cpt.py` | CPT: i ricordi GPS diventano contesto di prompt |
+| `nex_generate.py` | Nucleus sampling + speech cellulare UTF-8 |
+| `nex_dynamic.py` | Sistema completo: espansione / elaborazione / compressione / `generate()` |
+| `nex_hf.py` | Cartella HuggingFace (config + tokenizer byte + pesi) |
+| `nex_fast.py` | FastLanguageModel / LoRA / SFT (API Unsloth, runtime NEX) |
+| `train_unsloth.py` | Script SFT Alpaca + LoRA + export GGUF |
 | `train_italian.py` | Training TBPTT su corpus italiano (57MB) |
 | `NexDynamic_IT.py` | Interfaccia conversazionale italiana |
-| `test_nex.py` | Script di test automatico |
+| `test_nex.py` | Test di generazione (richiede checkpoint) |
+| `test_nex_core.py` | Test misurabili GPS / CPT / UTF-8 (senza checkpoint) |
 
 ---
 
@@ -58,7 +64,10 @@ Come il cervello umano: un motore compatto che recupera i ricordi rilevanti dal 
 
 ```bash
 # Installa dipendenze
-pip install torch datasets numpy
+pip install -r requirements.txt
+
+# Test core (GPS, CPT, UTF-8) — non serve il checkpoint
+python -m unittest test_nex_core
 
 # Addestra su italiano
 python train_italian.py
@@ -68,6 +77,14 @@ python test_nex.py
 
 # Chat interattiva
 python NexDynamic_IT.py
+
+# Esporta i pesi in GGUF (dopo il training)
+python nex_gguf.py export nex_italian_checkpoint.pt nex_italian.gguf --ftype f16
+python nex_gguf.py inspect nex_italian.gguf
+
+# Addestra come Unsloth (Alpaca + LoRA) — NON usa il pacchetto unsloth
+python train_unsloth.py --smoke
+python train_unsloth.py --model nex-hf --max-steps 100 --lora-r 16
 ```
 
 ---
@@ -75,9 +92,11 @@ python NexDynamic_IT.py
 ## Architettura
 
 ### Ciclo di vita per ogni input
-1. **ESPANSIONE** - il GPS cerca i ricordi piu' rilevanti per il contesto corrente
-2. **ELABORAZIONE** - il motore processa usando i ricordi come contesto
-3. **COMPRESSIONE** - salva il nuovo ricordo nella memoria GPS
+1. **ESPANSIONE** - il GPS cerca i ricordi piu' rilevanti *una volta* per sequenza
+2. **CPT** - i testi recuperati vengono iniettati come `Contesto: … / Domanda: … / Risposta:`
+3. **ELABORAZIONE** - il motore processa usando vettore GPS + prompt grounded
+4. **SPEECH CELLULARE** - `generate()` emette caratteri UTF-8 completi (niente dump `[195]`)
+5. **COMPRESSIONE** - `remember_turn()` salva domanda e risposta nella memoria GPS
 
 ### FractalFixed (neuroni virtuali)
 Proiezione sinusoidale con omega fisso (Random Fourier Features):
@@ -101,3 +120,57 @@ Corpus da 57.3MB:
 - Libri opus_books: 2.4MB
 
 Tecnica: TBPTT (chunk 16 step), batch 32, seq 128, LR 3e-5.
+
+---
+
+## Gap vs ChatGPT (misura onesta)
+
+NEX non e' ancora al livello di ChatGPT. I meccanismi nativi per chiudere il gap
+sono CPT + GPS + speech cellulare, non un transformer piu' grande.
+
+| Capacita' | ChatGPT | NEX oggi |
+|---|---|---|
+| Recupero fatti dal contesto | pesi + window | GPS + CPT (testato in `test_nex_core`) |
+| Output valido (UTF-8/token) | tokenizer | speech cellulare UTF-8 |
+| Multi-turno | history testuale | `remember_turn()` nella GPS |
+| Fluenza / istruzioni | ~100B+ pesi | motore 3M, serve checkpoint addestrato |
+
+Prossimo passo misurabile: addestrare il checkpoint e valutare hit-rate CPT
+su un set di fatti (stesso formato `Contesto/Domanda/Risposta` del corpus).
+
+---
+
+## GGUF
+
+NEX puo' scrivere e rileggere un file `.gguf` valido (magic `GGUF`, F32 / F16 / Q8_0).
+**llama.cpp, LM Studio e Ollama non lo eseguono**: l'architettura `nex-dynamic`
+non e' un transformer. Il runtime resta Python:
+
+```python
+from nex_dynamic import DynamicNex
+nex = DynamicNex.load_gguf("nex_italian.gguf")
+print(nex.generate("Ciao"))
+```
+
+---
+
+## Training stile Unsloth
+
+Unsloth ufficiale (`from unsloth import FastLanguageModel`) addestra solo
+Llama / Mistral / Qwen / Gemma. **NEX non e' un transformer**: quel pacchetto
+rifiuta `nex-dynamic`.
+
+Lo script `train_unsloth.py` replica la stessa API e lo stesso dataset Alpaca
+(`instruction`, `input`, `output`) sul motore NEX, con LoRA e export HF/GGUF:
+
+```python
+from nex_fast import FastLanguageModel
+
+model, tokenizer = FastLanguageModel.from_pretrained("nex-hf", max_seq_length=128)
+model = FastLanguageModel.get_peft_model(model, r=16, lora_alpha=16)
+
+# oppure: python train_unsloth.py --model nex-hf --data tuo.jsonl
+```
+
+Cartella HuggingFace (`nex-hf/`): `config.json` + tokenizer a byte + `pytorch_model.bin`.
+Creala con `python nex_hf.py nex-hf --gguf nex_italian.gguf`.

@@ -1,0 +1,17 @@
+{
+  "vocab_size": 256,
+  "emb_dim": 128,
+  "h": 256,
+  "k": 128,
+  "a": 1024,
+  "bottleneck": 8192,
+  "model_type": "nex-dynamic",
+  "architectures": [
+    "NexForCausalLM"
+  ],
+  "max_seq_length": 128,
+  "torch_dtype": "float16",
+  "unsloth": false,
+  "train_entry": "python train_unsloth.py --model ./nex-hf",
+  "note": "Unsloth ufficiale non supporta questa architettura. Usa nex_fast.FastLanguageModel."
+}

@@ -1,0 +1,324 @@
+"""
+Test core NEX senza checkpoint.
+
+Misurano i meccanismi nativi con cui NEX deve chiudere il gap vs ChatGPT:
+GPS (recupero fatti), CPT (testo dei ricordi nel prompt), speech cellulare UTF-8.
+"""
+
+import os
+import shutil
+import tempfile
+import unittest
+
+import torch
+import torch.nn.functional as F
+
+from nex_cpt import format_cpt_prompt, format_turn, select_memories, format_alpaca
+from nex_generate import Utf8CellDecoder, apply_top_k, apply_top_p, sample_byte
+from nex_memory import GPSMemory
+from nex_dynamic import DynamicNex
+
+
+class TestCPT(unittest.TestCase):
+    def test_format_injects_context(self):
+        memories = [
+            {"sim": 0.81, "context": "Roma e la capitale d'Italia."},
+            {"sim": 0.22, "context": "Il Tevere attraversa Roma."},
+        ]
+        prompt, used = format_cpt_prompt("Qual e la capitale d'Italia?", memories)
+        self.assertTrue(used)
+        self.assertIn("Contesto:", prompt)
+        self.assertIn("Domanda: Qual e la capitale d'Italia?", prompt)
+        self.assertTrue(prompt.endswith("Risposta:"))
+        self.assertIn("capitale d'Italia", prompt)
+
+    def test_weak_memories_are_ignored(self):
+        memories = [{"sim": 0.01, "context": "rumore irrilevante"}]
+        prompt, used = format_cpt_prompt("Ciao", memories)
+        self.assertFalse(used)
+        self.assertEqual(prompt, "Ciao")
+
+    def test_empty_context_skipped(self):
+        memories = [{"sim": 0.9, "context": "   "}]
+        prompt, used = format_cpt_prompt("Ciao", memories)
+        self.assertFalse(used)
+
+    def test_select_orders_by_similarity(self):
+        memories = [
+            {"sim": 0.2, "context": "basso"},
+            {"sim": 0.9, "context": "alto"},
+            {"sim": 0.5, "context": "medio"},
+        ]
+        picked = select_memories(memories, min_sim=0.15, max_memories=2)
+        self.assertEqual([m["context"] for m in picked], ["alto", "medio"])
+
+    def test_format_turn(self):
+        self.assertEqual(
+            format_turn("Chi sei?", "Sono NEX."),
+            "Domanda: Chi sei?\nRisposta: Sono NEX.",
+        )
+
+    def test_format_alpaca(self):
+        text = format_alpaca("Completa", "Il sole e", "una stella.")
+        self.assertIn("Contesto: Il sole e", text)
+        self.assertIn("Risposta: una stella.", text)
+
+
+class TestUtf8Cells(unittest.TestCase):
+    def test_ascii(self):
+        dec = Utf8CellDecoder()
+        out = "".join(dec.feed(ord(c)) for c in "Ciao")
+        self.assertEqual(out, "Ciao")
+
+    def test_italian_multibyte(self):
+        dec = Utf8CellDecoder()
+        text = "perché è città"
+        out = "".join(dec.feed(b) for b in text.encode("utf-8"))
+        self.assertEqual(out, text)
+
+    def test_incomplete_sequence_waits(self):
+        dec = Utf8CellDecoder()
+        # primo byte di "è" (C3 A8) da solo non emette
+        self.assertEqual(dec.feed(0xC3), "")
+        self.assertEqual(dec.feed(0xA8), "è")
+
+    def test_null_bytes_ignored(self):
+        dec = Utf8CellDecoder()
+        self.assertEqual(dec.feed(0), "")
+
+
+class TestSampling(unittest.TestCase):
+    def test_greedy_is_argmax(self):
+        logits = torch.tensor([[0.1, 4.0, 0.2]])
+        self.assertEqual(sample_byte(logits, temperature=0.0), 1)
+
+    def test_top_k_masks(self):
+        logits = torch.tensor([[1.0, 2.0, 3.0, 0.1]])
+        masked = apply_top_k(logits, 2)
+        self.assertTrue(torch.isinf(masked[0, 0]) or masked[0, 0] == float("-inf"))
+        self.assertFalse(torch.isinf(masked[0, 2]))
+
+    def test_top_p_keeps_mass(self):
+        logits = torch.tensor([[10.0, 0.0, -10.0]])
+        masked = apply_top_p(logits, 0.9)
+        # il primo resta; il terzo e' tagliato
+        self.assertFalse(torch.isinf(masked[0, 0]))
+        self.assertTrue(torch.isneginf(masked[0, 2]))
+
+
+class TestGPSMemory(unittest.TestCase):
+    def setUp(self):
+        self.tmpdir = tempfile.mkdtemp(prefix="nex_gps_")
+        self.mem = GPSMemory(dim=8, path=self.tmpdir)
+
+    def tearDown(self):
+        shutil.rmtree(self.tmpdir, ignore_errors=True)
+
+    def _vec(self, values):
+        return F.normalize(torch.tensor(values, dtype=torch.float32), dim=-1)
+
+    def test_retrieve_nearest_fact(self):
+        roma = self._vec([1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0])
+        sole = self._vec([0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0])
+        self.mem.write(roma, tag="roma", context="Roma e la capitale d'Italia.")
+        self.mem.write(sole, tag="sole", context="Il sole e una stella.")
+
+        query = self._vec([0.95, 0.05, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0])
+        hits = self.mem.navigate(query, top_k=1)
+        self.assertEqual(len(hits), 1)
+        self.assertIn("capitale", hits[0]["context"])
+        self.assertGreater(hits[0]["sim"], 0.9)
+
+    def test_dedup_does_not_grow(self):
+        v = self._vec([1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0])
+        self.assertTrue(self.mem.write(v, tag="a", context="prima"))
+        self.assertFalse(self.mem.write(v, tag="b", context="seconda"))
+        self.assertEqual(len(self.mem), 1)
+        self.assertEqual(self.mem.contexts[0], "seconda")
+
+    def test_persist_roundtrip(self):
+        v = self._vec([0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0])
+        self.mem.write(v, tag="sole", context="Il sole e una stella.")
+        self.mem.save()
+        reloaded = GPSMemory(dim=8, path=self.tmpdir)
+        self.assertEqual(len(reloaded), 1)
+        self.assertEqual(reloaded.contexts[0], "Il sole e una stella.")
+        hits = reloaded.navigate(v, top_k=1)
+        self.assertGreater(hits[0]["sim"], 0.99)
+
+
+class TestDynamicGenerate(unittest.TestCase):
+    def setUp(self):
+        self.tmpdir = tempfile.mkdtemp(prefix="nex_dyn_")
+        # bottleneck piccolo: i test devono essere veloci su CPU
+        self.nex = DynamicNex(
+            device=torch.device("cpu"),
+            memory_path=self.tmpdir,
+            h=32,
+            bottleneck=64,
+            top_k=2,
+        )
+
+    def tearDown(self):
+        shutil.rmtree(self.tmpdir, ignore_errors=True)
+
+    def test_generate_returns_utf8_string(self):
+        text = self.nex.generate(
+            "Ciao",
+            max_tokens=16,
+            temperature=0.0,
+            use_memory=False,
+            ground=False,
+            continue_state=False,
+        )
+        self.assertIsInstance(text, str)
+        text.encode("utf-8")  # non deve sollevare
+
+    def test_empty_prompt(self):
+        self.assertEqual(self.nex.generate("   "), "")
+
+    def test_cpt_uses_stored_text(self):
+        fact = "Roma e la capitale d'Italia."
+        self.nex.process(fact)
+        self.nex.compress(tag="roma", context=fact)
+        # stessa frase → stesso encoding → sim ~1 (anche a pesi casuali)
+        memories = self.nex.retrieve(query_text=fact)
+        self.assertGreaterEqual(len(memories), 1)
+        self.assertIn("Roma", memories[0]["context"])
+        grounded, used = format_cpt_prompt("Qual e la capitale?", memories)
+        self.assertTrue(used)
+        self.assertIn("Roma", grounded)
+
+    def test_remember_turn_stores_exchange(self):
+        self.nex.remember_turn("Chi sei?", "Sono NEX Dynamic.")
+        self.assertEqual(len(self.nex.memory), 1)
+        self.assertIn("Sono NEX Dynamic.", self.nex.memory.contexts[0])
+
+    def test_param_count_is_small(self):
+        total, trainable, _ = self.nex.engine.param_count()
+        # Motore di test ridotto: deve restare << 3M
+        self.assertLess(trainable, 3_000_000)
+        self.assertGreater(trainable, 1_000)
+
+
+class TestGGUF(unittest.TestCase):
+    def setUp(self):
+        self.tmpdir = tempfile.mkdtemp(prefix="nex_gguf_")
+        self.nex = DynamicNex(
+            device=torch.device("cpu"),
+            memory_path=os.path.join(self.tmpdir, "mem"),
+            h=32,
+            bottleneck=64,
+            top_k=2,
+        )
+        torch.manual_seed(0)
+        with torch.no_grad():
+            self.nex.engine.fc.bias.fill_(0.42)
+
+    def tearDown(self):
+        shutil.rmtree(self.tmpdir, ignore_errors=True)
+
+    def test_f32_roundtrip_and_magic(self):
+        self.nex.process("Roma e la capitale d'Italia.")
+        self.nex.compress(tag="roma", context="Roma e la capitale d'Italia.")
+        path = os.path.join(self.tmpdir, "nex.gguf")
+        self.nex.save_gguf(path, ftype="f32", include_memory=True)
+        with open(path, "rb") as f:
+            self.assertEqual(f.read(4), b"GGUF")
+
+        loaded = DynamicNex.load_gguf(
+            path, device=torch.device("cpu"),
+            memory_path=os.path.join(self.tmpdir, "mem2"),
+        )
+        orig = self.nex.engine.state_dict()
+        new = loaded.engine.state_dict()
+        self.assertEqual(set(orig), set(new))
+        for k in orig:
+            self.assertTrue(torch.allclose(orig[k].cpu().float(), new[k].cpu().float(), atol=1e-5), k)
+        self.assertEqual(len(loaded.memory), 1)
+        self.assertIn("Roma", loaded.memory.contexts[0])
+
+    def test_f16_roundtrip(self):
+        path = os.path.join(self.tmpdir, "nex-f16.gguf")
+        self.nex.save_gguf(path, ftype="f16", include_memory=False)
+        loaded = DynamicNex.load_gguf(
+            path, device=torch.device("cpu"),
+            memory_path=os.path.join(self.tmpdir, "mem3"),
+        )
+        self.assertTrue(
+            torch.allclose(
+                self.nex.engine.fc.bias.cpu().float(),
+                loaded.engine.fc.bias.cpu().float(),
+                atol=1e-3,
+            )
+        )
+
+    def test_inspect_architecture(self):
+        from nex_gguf import read_gguf_meta
+        path = os.path.join(self.tmpdir, "nex-meta.gguf")
+        self.nex.save_gguf(path, ftype="f16", include_memory=False)
+        meta = read_gguf_meta(path)
+        self.assertEqual(meta["architecture"], "nex-dynamic")
+        self.assertEqual(meta["h"], 32)
+        self.assertEqual(meta["bottleneck"], 64)
+        self.assertGreater(len(meta["tensors"]), 5)
+
+    def test_q8_roundtrip(self):
+        path = os.path.join(self.tmpdir, "nex-q8.gguf")
+        self.nex.save_gguf(path, ftype="q8_0", include_memory=False)
+        loaded = DynamicNex.load_gguf(
+            path, device=torch.device("cpu"),
+            memory_path=os.path.join(self.tmpdir, "mem4"),
+        )
+        self.assertTrue(
+            torch.allclose(
+                self.nex.engine.fc.bias.cpu().float(),
+                loaded.engine.fc.bias.cpu().float(),
+                atol=0.05,
+            )
+        )
+
+
+class TestUnslothSFT(unittest.TestCase):
+    def setUp(self):
+        self.tmpdir = tempfile.mkdtemp(prefix="nex_sft_")
+        from nex_engine import NexEngine
+        from nex_hf import save_hf
+        engine = NexEngine(h=32, bottleneck=64, a=128, k=32)
+        self.folder = os.path.join(self.tmpdir, "nex-hf")
+        save_hf(self.folder, engine, max_seq_length=32)
+
+    def tearDown(self):
+        shutil.rmtree(self.tmpdir, ignore_errors=True)
+
+    def test_hf_roundtrip(self):
+        from nex_hf import load_hf
+        engine, tok, cfg = load_hf(self.folder)
+        self.assertEqual(cfg["model_type"], "nex-dynamic")
+        self.assertEqual(tok.vocab_size, 256)
+        ids = tok.encode("Ciao")
+        self.assertEqual(tok.decode(ids).startswith("Ciao"), True)
+
+    def test_lora_and_one_sft_step(self):
+        from nex_fast import FastLanguageModel, NexSFTTrainer, lora_param_count
+        model, tok = FastLanguageModel.from_pretrained(self.folder, max_seq_length=32)
+        before = lora_param_count(model.engine)
+        model = FastLanguageModel.get_peft_model(model, r=4, lora_alpha=8)
+        after = lora_param_count(model.engine)
+        self.assertGreater(after, 0)
+        self.assertLess(after, before)
+        trainer = NexSFTTrainer(
+            model, tok,
+            [{"instruction": "Chi sei?", "input": "", "output": "NEX."}],
+            max_seq_length=32, lr=1e-3,
+        )
+        loss = trainer.train(max_steps=1)
+        self.assertTrue(loss == loss)  # not NaN
+        out = os.path.join(self.tmpdir, "out-hf")
+        model.save_pretrained(out, merge=True)
+        self.assertTrue(os.path.isfile(os.path.join(out, "pytorch_model.bin")))
+        self.assertTrue(os.path.isfile(os.path.join(out, "config.json")))
+
+
+if __name__ == "__main__":
+    unittest.main()

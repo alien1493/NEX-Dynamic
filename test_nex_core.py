@@ -13,7 +13,7 @@ import unittest
 import torch
 import torch.nn.functional as F
 
-from nex_cpt import format_cpt_prompt, format_turn, select_memories
+from nex_cpt import format_cpt_prompt, format_turn, select_memories, format_alpaca
 from nex_generate import Utf8CellDecoder, apply_top_k, apply_top_p, sample_byte
 from nex_memory import GPSMemory
 from nex_dynamic import DynamicNex
@@ -57,6 +57,11 @@ class TestCPT(unittest.TestCase):
             format_turn("Chi sei?", "Sono NEX."),
             "Domanda: Chi sei?\nRisposta: Sono NEX.",
         )
+
+    def test_format_alpaca(self):
+        text = format_alpaca("Completa", "Il sole e", "una stella.")
+        self.assertIn("Contesto: Il sole e", text)
+        self.assertIn("Risposta: una stella.", text)
 
 
 class TestUtf8Cells(unittest.TestCase):
@@ -272,6 +277,47 @@ class TestGGUF(unittest.TestCase):
                 atol=0.05,
             )
         )
+
+
+class TestUnslothSFT(unittest.TestCase):
+    def setUp(self):
+        self.tmpdir = tempfile.mkdtemp(prefix="nex_sft_")
+        from nex_engine import NexEngine
+        from nex_hf import save_hf
+        engine = NexEngine(h=32, bottleneck=64, a=128, k=32)
+        self.folder = os.path.join(self.tmpdir, "nex-hf")
+        save_hf(self.folder, engine, max_seq_length=32)
+
+    def tearDown(self):
+        shutil.rmtree(self.tmpdir, ignore_errors=True)
+
+    def test_hf_roundtrip(self):
+        from nex_hf import load_hf
+        engine, tok, cfg = load_hf(self.folder)
+        self.assertEqual(cfg["model_type"], "nex-dynamic")
+        self.assertEqual(tok.vocab_size, 256)
+        ids = tok.encode("Ciao")
+        self.assertEqual(tok.decode(ids).startswith("Ciao"), True)
+
+    def test_lora_and_one_sft_step(self):
+        from nex_fast import FastLanguageModel, NexSFTTrainer, lora_param_count
+        model, tok = FastLanguageModel.from_pretrained(self.folder, max_seq_length=32)
+        before = lora_param_count(model.engine)
+        model = FastLanguageModel.get_peft_model(model, r=4, lora_alpha=8)
+        after = lora_param_count(model.engine)
+        self.assertGreater(after, 0)
+        self.assertLess(after, before)
+        trainer = NexSFTTrainer(
+            model, tok,
+            [{"instruction": "Chi sei?", "input": "", "output": "NEX."}],
+            max_seq_length=32, lr=1e-3,
+        )
+        loss = trainer.train(max_steps=1)
+        self.assertTrue(loss == loss)  # not NaN
+        out = os.path.join(self.tmpdir, "out-hf")
+        model.save_pretrained(out, merge=True)
+        self.assertTrue(os.path.isfile(os.path.join(out, "pytorch_model.bin")))
+        self.assertTrue(os.path.isfile(os.path.join(out, "config.json")))
 
 
 if __name__ == "__main__":

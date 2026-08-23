@@ -57,3 +57,20 @@ def format_turn(user_text, assistant_text=""):
     if assistant_text:
         return f"Domanda: {user_text}\nRisposta: {assistant_text}"
     return user_text
+
+
+def format_alpaca(instruction, input_text="", output=""):
+    """
+    Esempio Alpaca/Unsloth → prompt CPT NEX.
+    Se output e' dato, il testo include la risposta (per SFT).
+    """
+    instruction = (instruction or "").strip()
+    input_text = (input_text or "").strip()
+    output = (output or "").strip()
+    if input_text:
+        body = f"Contesto: {input_text}\nDomanda: {instruction}\nRisposta:"
+    else:
+        body = f"Domanda: {instruction}\nRisposta:"
+    if output:
+        return f"{body} {output}"
+    return body

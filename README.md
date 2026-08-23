@@ -50,7 +50,9 @@ Come il cervello umano: un motore compatto che recupera i ricordi rilevanti dal 
 | `nex_cpt.py` | CPT: i ricordi GPS diventano contesto di prompt |
 | `nex_generate.py` | Nucleus sampling + speech cellulare UTF-8 |
 | `nex_dynamic.py` | Sistema completo: espansione / elaborazione / compressione / `generate()` |
-| `nex_gguf.py` | Export/import GGUF (contenitore; runtime resta NEX) |
+| `nex_hf.py` | Cartella HuggingFace (config + tokenizer byte + pesi) |
+| `nex_fast.py` | FastLanguageModel / LoRA / SFT (API Unsloth, runtime NEX) |
+| `train_unsloth.py` | Script SFT Alpaca + LoRA + export GGUF |
 | `train_italian.py` | Training TBPTT su corpus italiano (57MB) |
 | `NexDynamic_IT.py` | Interfaccia conversazionale italiana |
 | `test_nex.py` | Test di generazione (richiede checkpoint) |
@@ -79,6 +81,10 @@ python NexDynamic_IT.py
 # Esporta i pesi in GGUF (dopo il training)
 python nex_gguf.py export nex_italian_checkpoint.pt nex_italian.gguf --ftype f16
 python nex_gguf.py inspect nex_italian.gguf
+
+# Addestra come Unsloth (Alpaca + LoRA) — NON usa il pacchetto unsloth
+python train_unsloth.py --smoke
+python train_unsloth.py --model nex-hf --max-steps 100 --lora-r 16
 ```
 
 ---
@@ -145,3 +151,26 @@ from nex_dynamic import DynamicNex
 nex = DynamicNex.load_gguf("nex_italian.gguf")
 print(nex.generate("Ciao"))
 ```
+
+---
+
+## Training stile Unsloth
+
+Unsloth ufficiale (`from unsloth import FastLanguageModel`) addestra solo
+Llama / Mistral / Qwen / Gemma. **NEX non e' un transformer**: quel pacchetto
+rifiuta `nex-dynamic`.
+
+Lo script `train_unsloth.py` replica la stessa API e lo stesso dataset Alpaca
+(`instruction`, `input`, `output`) sul motore NEX, con LoRA e export HF/GGUF:
+
+```python
+from nex_fast import FastLanguageModel
+
+model, tokenizer = FastLanguageModel.from_pretrained("nex-hf", max_seq_length=128)
+model = FastLanguageModel.get_peft_model(model, r=16, lora_alpha=16)
+
+# oppure: python train_unsloth.py --model nex-hf --data tuo.jsonl
+```
+
+Cartella HuggingFace (`nex-hf/`): `config.json` + tokenizer a byte + `pytorch_model.bin`.
+Creala con `python nex_hf.py nex-hf --gguf nex_italian.gguf`.

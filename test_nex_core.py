@@ -5,6 +5,7 @@ Misurano i meccanismi nativi con cui NEX deve chiudere il gap vs ChatGPT:
 GPS (recupero fatti), CPT (testo dei ricordi nel prompt), speech cellulare UTF-8.
 """
 
+import os
 import shutil
 import tempfile
 import unittest
@@ -193,6 +194,84 @@ class TestDynamicGenerate(unittest.TestCase):
         # Motore di test ridotto: deve restare << 3M
         self.assertLess(trainable, 3_000_000)
         self.assertGreater(trainable, 1_000)
+
+
+class TestGGUF(unittest.TestCase):
+    def setUp(self):
+        self.tmpdir = tempfile.mkdtemp(prefix="nex_gguf_")
+        self.nex = DynamicNex(
+            device=torch.device("cpu"),
+            memory_path=os.path.join(self.tmpdir, "mem"),
+            h=32,
+            bottleneck=64,
+            top_k=2,
+        )
+        torch.manual_seed(0)
+        with torch.no_grad():
+            self.nex.engine.fc.bias.fill_(0.42)
+
+    def tearDown(self):
+        shutil.rmtree(self.tmpdir, ignore_errors=True)
+
+    def test_f32_roundtrip_and_magic(self):
+        self.nex.process("Roma e la capitale d'Italia.")
+        self.nex.compress(tag="roma", context="Roma e la capitale d'Italia.")
+        path = os.path.join(self.tmpdir, "nex.gguf")
+        self.nex.save_gguf(path, ftype="f32", include_memory=True)
+        with open(path, "rb") as f:
+            self.assertEqual(f.read(4), b"GGUF")
+
+        loaded = DynamicNex.load_gguf(
+            path, device=torch.device("cpu"),
+            memory_path=os.path.join(self.tmpdir, "mem2"),
+        )
+        orig = self.nex.engine.state_dict()
+        new = loaded.engine.state_dict()
+        self.assertEqual(set(orig), set(new))
+        for k in orig:
+            self.assertTrue(torch.allclose(orig[k].cpu().float(), new[k].cpu().float(), atol=1e-5), k)
+        self.assertEqual(len(loaded.memory), 1)
+        self.assertIn("Roma", loaded.memory.contexts[0])
+
+    def test_f16_roundtrip(self):
+        path = os.path.join(self.tmpdir, "nex-f16.gguf")
+        self.nex.save_gguf(path, ftype="f16", include_memory=False)
+        loaded = DynamicNex.load_gguf(
+            path, device=torch.device("cpu"),
+            memory_path=os.path.join(self.tmpdir, "mem3"),
+        )
+        self.assertTrue(
+            torch.allclose(
+                self.nex.engine.fc.bias.cpu().float(),
+                loaded.engine.fc.bias.cpu().float(),
+                atol=1e-3,
+            )
+        )
+
+    def test_inspect_architecture(self):
+        from nex_gguf import read_gguf_meta
+        path = os.path.join(self.tmpdir, "nex-meta.gguf")
+        self.nex.save_gguf(path, ftype="f16", include_memory=False)
+        meta = read_gguf_meta(path)
+        self.assertEqual(meta["architecture"], "nex-dynamic")
+        self.assertEqual(meta["h"], 32)
+        self.assertEqual(meta["bottleneck"], 64)
+        self.assertGreater(len(meta["tensors"]), 5)
+
+    def test_q8_roundtrip(self):
+        path = os.path.join(self.tmpdir, "nex-q8.gguf")
+        self.nex.save_gguf(path, ftype="q8_0", include_memory=False)
+        loaded = DynamicNex.load_gguf(
+            path, device=torch.device("cpu"),
+            memory_path=os.path.join(self.tmpdir, "mem4"),
+        )
+        self.assertTrue(
+            torch.allclose(
+                self.nex.engine.fc.bias.cpu().float(),
+                loaded.engine.fc.bias.cpu().float(),
+                atol=0.05,
+            )
+        )
 
 
 if __name__ == "__main__":

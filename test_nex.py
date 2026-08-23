@@ -8,6 +8,7 @@ import os
 from nex_dynamic import DynamicNex
 
 CHECKPOINT  = "nex_italian_checkpoint.pt"
+GGUF_PATH   = "nex_italian.gguf"
 MEMORY_PATH = "nex_italian_memory"
 MAX_TOKENS  = 200
 TEMPERATURE = 0.7
@@ -21,17 +22,20 @@ print("="*55)
 
 nex = DynamicNex(memory_path=MEMORY_PATH, bottleneck=8192, h=256)
 
-if not os.path.exists(CHECKPOINT):
-    print("[!] Checkpoint non trovato — salto i test di generazione.")
+if os.path.exists(CHECKPOINT):
+    import torch
+    nex.engine.load_state_dict(torch.load(CHECKPOINT, map_location=nex.device))
+    nex.engine.eval()
+    print(f"[+] Checkpoint caricato: {CHECKPOINT}")
+    print(f"[+] Dimensione: {os.path.getsize(CHECKPOINT)/1024**2:.1f} MB\n")
+elif os.path.exists(GGUF_PATH):
+    nex = DynamicNex.load_gguf(GGUF_PATH, memory_path=MEMORY_PATH)
+    print(f"[+] GGUF caricato: {GGUF_PATH}\n")
+else:
+    print("[!] Checkpoint/GGUF non trovato — salto i test di generazione.")
     print("    Per il test del motore addestrato: python train_italian.py")
-    print("    Per i test core (GPS/CPT/UTF-8):  python -m unittest test_nex_core")
+    print("    Per i test core (GPS/CPT/UTF-8/GGUF):  python -m unittest test_nex_core")
     sys.exit(0)
-
-import torch
-nex.engine.load_state_dict(torch.load(CHECKPOINT, map_location=nex.device))
-nex.engine.eval()
-print(f"[+] Checkpoint caricato: {CHECKPOINT}")
-print(f"[+] Dimensione: {os.path.getsize(CHECKPOINT)/1024**2:.1f} MB\n")
 
 def genera(prompt, max_tokens=MAX_TOKENS, temperature=TEMPERATURE):
     """Genera testo con API unificata (UTF-8 + CPT + GPS una volta)."""

@@ -2,6 +2,7 @@
 # Checkpoint grandi
 *.pt
 *.pth
+*.gguf
 
 # Memoria GPS (generata dal training)
 nex_italian_memory/

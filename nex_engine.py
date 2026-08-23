@@ -29,7 +29,12 @@ class NexEngine(nn.Module):
     def __init__(self, vocab_size=256, emb_dim=128, h=256, k=128,
                  a=1024, bottleneck=8192):
         super().__init__()
+        self.vocab_size = vocab_size
+        self.emb_dim = emb_dim
         self.h   = h
+        self.k   = k
+        self.a   = a
+        self.bottleneck = bottleneck
         self.emb = nn.Embedding(vocab_size, emb_dim)
 
         # Cella GRU + memoria associativa (da omega_core)

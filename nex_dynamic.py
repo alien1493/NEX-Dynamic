@@ -22,12 +22,16 @@ class DynamicNex:
     """
 
     def __init__(self, device=None, memory_path="nex_memory_store",
-                 vocab_size=256, h=256, bottleneck=8192, top_k=3):
+                 vocab_size=256, emb_dim=128, h=256, k=128, a=1024,
+                 bottleneck=8192, top_k=3):
         self.device   = device or torch.device("cuda" if torch.cuda.is_available() else "cpu")
         self.top_k    = top_k
 
         # Motore piccolo — sempre in VRAM
-        self.engine = NexEngine(vocab_size=vocab_size, h=h, bottleneck=bottleneck).to(self.device)
+        self.engine = NexEngine(
+            vocab_size=vocab_size, emb_dim=emb_dim, h=h, k=k, a=a,
+            bottleneck=bottleneck,
+        ).to(self.device)
 
         # Memoria GPS — su disco/RAM, non occupa VRAM
         self.memory = GPSMemory(dim=h, path=memory_path)
@@ -135,6 +139,38 @@ class DynamicNex:
     def save_memory(self):
         self.memory.save()
         print(f"[GPS] Memoria salvata su disco ({len(self.memory)} ricordi).")
+
+    def save_gguf(self, path, ftype="f16", include_memory=True):
+        """Esporta motore + GPS in un file GGUF (eseguibile solo da NEX, non da llama.cpp)."""
+        from nex_gguf import export_gguf
+        info = export_gguf(
+            path, self.engine, memory=self.memory, ftype=ftype,
+            include_memory=include_memory,
+        )
+        print(f"[GGUF] Scritto {path} ({info['ftype']}, gps={info['gps_count']})")
+        return info
+
+    @classmethod
+    def load_gguf(cls, path, device=None, memory_path="nex_memory_store"):
+        """Ricostruisce DynamicNex da un GGUF NEX."""
+        from nex_gguf import import_gguf, apply_gps
+        packed = import_gguf(path, device=device)
+        cfg = packed["config"]
+        nex = cls(
+            device=device or packed["engine"].emb.weight.device,
+            memory_path=memory_path,
+            vocab_size=cfg["vocab_size"],
+            emb_dim=cfg["emb_dim"],
+            h=cfg["h"],
+            k=cfg["k"],
+            a=cfg["a"],
+            bottleneck=cfg["bottleneck"],
+        )
+        nex.engine.load_state_dict(packed["engine"].state_dict())
+        nex.engine.eval()
+        apply_gps(nex.memory, packed["gps"])
+        print(f"[GGUF] Caricato {path} — arch={packed['architecture']} gps={len(nex.memory)}")
+        return nex
 
     # ------------------------------------------------------------------
     # TRAINING sul testo

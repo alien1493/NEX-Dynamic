@@ -50,6 +50,7 @@ Come il cervello umano: un motore compatto che recupera i ricordi rilevanti dal 
 | `nex_cpt.py` | CPT: i ricordi GPS diventano contesto di prompt |
 | `nex_generate.py` | Nucleus sampling + speech cellulare UTF-8 |
 | `nex_dynamic.py` | Sistema completo: espansione / elaborazione / compressione / `generate()` |
+| `nex_gguf.py` | Export/import GGUF (contenitore; runtime resta NEX) |
 | `train_italian.py` | Training TBPTT su corpus italiano (57MB) |
 | `NexDynamic_IT.py` | Interfaccia conversazionale italiana |
 | `test_nex.py` | Test di generazione (richiede checkpoint) |
@@ -74,6 +75,10 @@ python test_nex.py
 
 # Chat interattiva
 python NexDynamic_IT.py
+
+# Esporta i pesi in GGUF (dopo il training)
+python nex_gguf.py export nex_italian_checkpoint.pt nex_italian.gguf --ftype f16
+python nex_gguf.py inspect nex_italian.gguf
 ```
 
 ---
@@ -126,3 +131,17 @@ sono CPT + GPS + speech cellulare, non un transformer piu' grande.
 
 Prossimo passo misurabile: addestrare il checkpoint e valutare hit-rate CPT
 su un set di fatti (stesso formato `Contesto/Domanda/Risposta` del corpus).
+
+---
+
+## GGUF
+
+NEX puo' scrivere e rileggere un file `.gguf` valido (magic `GGUF`, F32 / F16 / Q8_0).
+**llama.cpp, LM Studio e Ollama non lo eseguono**: l'architettura `nex-dynamic`
+non e' un transformer. Il runtime resta Python:
+
+```python
+from nex_dynamic import DynamicNex
+nex = DynamicNex.load_gguf("nex_italian.gguf")
+print(nex.generate("Ciao"))
+```

@@ -1,8 +1,9 @@
 import sys
-sys.stdout.reconfigure(encoding='utf-8', errors='replace')
+try:
+    sys.stdout.reconfigure(encoding='utf-8', errors='replace')
+except Exception:
+    pass
 
-import torch
-import torch.nn.functional as F
 import os
 from nex_dynamic import DynamicNex
 
@@ -21,60 +22,26 @@ print("="*55)
 nex = DynamicNex(memory_path=MEMORY_PATH, bottleneck=8192, h=256)
 
 if not os.path.exists(CHECKPOINT):
-    print("[!] Checkpoint non trovato!")
-    sys.exit(1)
+    print("[!] Checkpoint non trovato — salto i test di generazione.")
+    print("    Per il test del motore addestrato: python train_italian.py")
+    print("    Per i test core (GPS/CPT/UTF-8):  python -m unittest test_nex_core")
+    sys.exit(0)
 
+import torch
 nex.engine.load_state_dict(torch.load(CHECKPOINT, map_location=nex.device))
 nex.engine.eval()
 print(f"[+] Checkpoint caricato: {CHECKPOINT}")
 print(f"[+] Dimensione: {os.path.getsize(CHECKPOINT)/1024**2:.1f} MB\n")
 
-# ----------------------------------------------------------------
-# Funzione di generazione con decodifica UTF-8 corretta
-# ----------------------------------------------------------------
 def genera(prompt, max_tokens=MAX_TOKENS, temperature=TEMPERATURE):
-    """Genera testo a partire dal prompt, con decodifica UTF-8 corretta."""
-    nex.h_state = None
-    nex.table   = None
-
-    prompt_bytes = list(prompt.encode('utf-8', errors='ignore'))
-    h     = None
-    table = None
-
-    with torch.no_grad():
-        # Processa il prompt
-        for b in prompt_bytes:
-            x = torch.tensor([b], dtype=torch.long).to(nex.device)
-            memory_ctx = nex._expand(h) if h is not None and len(nex.memory.vectors) > 0 else None
-            h, table = nex.engine.forward_step(x, h, table, memory_ctx)
-
-        # Genera la risposta
-        byte_buffer = bytearray()
-        curr_byte   = prompt_bytes[-1]
-
-        for _ in range(max_tokens):
-            x = torch.tensor([curr_byte], dtype=torch.long).to(nex.device)
-            memory_ctx = nex._expand(h) if len(nex.memory.vectors) > 0 else None
-            h, table = nex.engine.forward_step(x, h, table, memory_ctx)
-
-            logits = nex.engine.predict(h)
-
-            if temperature == 0.0:
-                next_byte = torch.argmax(logits, dim=-1).item()
-            else:
-                probs     = F.softmax(logits / temperature, dim=-1)
-                next_byte = torch.multinomial(probs, 1).item()
-
-            if next_byte == 0:
-                continue
-            if next_byte == 10:   # newline — fine risposta
-                break
-
-            byte_buffer.append(next_byte)
-            curr_byte = next_byte
-
-    # Decodifica l'intera sequenza di byte come UTF-8
-    return byte_buffer.decode('utf-8', errors='replace')
+    """Genera testo con API unificata (UTF-8 + CPT + GPS una volta)."""
+    nex.reset_state()
+    return nex.generate(
+        prompt,
+        max_tokens=max_tokens,
+        temperature=temperature,
+        continue_state=False,
+    )
 
 # ----------------------------------------------------------------
 # TEST 1 — Completamento semplice

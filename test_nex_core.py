@@ -1,0 +1,199 @@
+"""
+Test core NEX senza checkpoint.
+
+Misurano i meccanismi nativi con cui NEX deve chiudere il gap vs ChatGPT:
+GPS (recupero fatti), CPT (testo dei ricordi nel prompt), speech cellulare UTF-8.
+"""
+
+import shutil
+import tempfile
+import unittest
+
+import torch
+import torch.nn.functional as F
+
+from nex_cpt import format_cpt_prompt, format_turn, select_memories
+from nex_generate import Utf8CellDecoder, apply_top_k, apply_top_p, sample_byte
+from nex_memory import GPSMemory
+from nex_dynamic import DynamicNex
+
+
+class TestCPT(unittest.TestCase):
+    def test_format_injects_context(self):
+        memories = [
+            {"sim": 0.81, "context": "Roma e la capitale d'Italia."},
+            {"sim": 0.22, "context": "Il Tevere attraversa Roma."},
+        ]
+        prompt, used = format_cpt_prompt("Qual e la capitale d'Italia?", memories)
+        self.assertTrue(used)
+        self.assertIn("Contesto:", prompt)
+        self.assertIn("Domanda: Qual e la capitale d'Italia?", prompt)
+        self.assertTrue(prompt.endswith("Risposta:"))
+        self.assertIn("capitale d'Italia", prompt)
+
+    def test_weak_memories_are_ignored(self):
+        memories = [{"sim": 0.01, "context": "rumore irrilevante"}]
+        prompt, used = format_cpt_prompt("Ciao", memories)
+        self.assertFalse(used)
+        self.assertEqual(prompt, "Ciao")
+
+    def test_empty_context_skipped(self):
+        memories = [{"sim": 0.9, "context": "   "}]
+        prompt, used = format_cpt_prompt("Ciao", memories)
+        self.assertFalse(used)
+
+    def test_select_orders_by_similarity(self):
+        memories = [
+            {"sim": 0.2, "context": "basso"},
+            {"sim": 0.9, "context": "alto"},
+            {"sim": 0.5, "context": "medio"},
+        ]
+        picked = select_memories(memories, min_sim=0.15, max_memories=2)
+        self.assertEqual([m["context"] for m in picked], ["alto", "medio"])
+
+    def test_format_turn(self):
+        self.assertEqual(
+            format_turn("Chi sei?", "Sono NEX."),
+            "Domanda: Chi sei?\nRisposta: Sono NEX.",
+        )
+
+
+class TestUtf8Cells(unittest.TestCase):
+    def test_ascii(self):
+        dec = Utf8CellDecoder()
+        out = "".join(dec.feed(ord(c)) for c in "Ciao")
+        self.assertEqual(out, "Ciao")
+
+    def test_italian_multibyte(self):
+        dec = Utf8CellDecoder()
+        text = "perché è città"
+        out = "".join(dec.feed(b) for b in text.encode("utf-8"))
+        self.assertEqual(out, text)
+
+    def test_incomplete_sequence_waits(self):
+        dec = Utf8CellDecoder()
+        # primo byte di "è" (C3 A8) da solo non emette
+        self.assertEqual(dec.feed(0xC3), "")
+        self.assertEqual(dec.feed(0xA8), "è")
+
+    def test_null_bytes_ignored(self):
+        dec = Utf8CellDecoder()
+        self.assertEqual(dec.feed(0), "")
+
+
+class TestSampling(unittest.TestCase):
+    def test_greedy_is_argmax(self):
+        logits = torch.tensor([[0.1, 4.0, 0.2]])
+        self.assertEqual(sample_byte(logits, temperature=0.0), 1)
+
+    def test_top_k_masks(self):
+        logits = torch.tensor([[1.0, 2.0, 3.0, 0.1]])
+        masked = apply_top_k(logits, 2)
+        self.assertTrue(torch.isinf(masked[0, 0]) or masked[0, 0] == float("-inf"))
+        self.assertFalse(torch.isinf(masked[0, 2]))
+
+    def test_top_p_keeps_mass(self):
+        logits = torch.tensor([[10.0, 0.0, -10.0]])
+        masked = apply_top_p(logits, 0.9)
+        # il primo resta; il terzo e' tagliato
+        self.assertFalse(torch.isinf(masked[0, 0]))
+        self.assertTrue(torch.isneginf(masked[0, 2]))
+
+
+class TestGPSMemory(unittest.TestCase):
+    def setUp(self):
+        self.tmpdir = tempfile.mkdtemp(prefix="nex_gps_")
+        self.mem = GPSMemory(dim=8, path=self.tmpdir)
+
+    def tearDown(self):
+        shutil.rmtree(self.tmpdir, ignore_errors=True)
+
+    def _vec(self, values):
+        return F.normalize(torch.tensor(values, dtype=torch.float32), dim=-1)
+
+    def test_retrieve_nearest_fact(self):
+        roma = self._vec([1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0])
+        sole = self._vec([0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0])
+        self.mem.write(roma, tag="roma", context="Roma e la capitale d'Italia.")
+        self.mem.write(sole, tag="sole", context="Il sole e una stella.")
+
+        query = self._vec([0.95, 0.05, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0])
+        hits = self.mem.navigate(query, top_k=1)
+        self.assertEqual(len(hits), 1)
+        self.assertIn("capitale", hits[0]["context"])
+        self.assertGreater(hits[0]["sim"], 0.9)
+
+    def test_dedup_does_not_grow(self):
+        v = self._vec([1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0])
+        self.assertTrue(self.mem.write(v, tag="a", context="prima"))
+        self.assertFalse(self.mem.write(v, tag="b", context="seconda"))
+        self.assertEqual(len(self.mem), 1)
+        self.assertEqual(self.mem.contexts[0], "seconda")
+
+    def test_persist_roundtrip(self):
+        v = self._vec([0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0])
+        self.mem.write(v, tag="sole", context="Il sole e una stella.")
+        self.mem.save()
+        reloaded = GPSMemory(dim=8, path=self.tmpdir)
+        self.assertEqual(len(reloaded), 1)
+        self.assertEqual(reloaded.contexts[0], "Il sole e una stella.")
+        hits = reloaded.navigate(v, top_k=1)
+        self.assertGreater(hits[0]["sim"], 0.99)
+
+
+class TestDynamicGenerate(unittest.TestCase):
+    def setUp(self):
+        self.tmpdir = tempfile.mkdtemp(prefix="nex_dyn_")
+        # bottleneck piccolo: i test devono essere veloci su CPU
+        self.nex = DynamicNex(
+            device=torch.device("cpu"),
+            memory_path=self.tmpdir,
+            h=32,
+            bottleneck=64,
+            top_k=2,
+        )
+
+    def tearDown(self):
+        shutil.rmtree(self.tmpdir, ignore_errors=True)
+
+    def test_generate_returns_utf8_string(self):
+        text = self.nex.generate(
+            "Ciao",
+            max_tokens=16,
+            temperature=0.0,
+            use_memory=False,
+            ground=False,
+            continue_state=False,
+        )
+        self.assertIsInstance(text, str)
+        text.encode("utf-8")  # non deve sollevare
+
+    def test_empty_prompt(self):
+        self.assertEqual(self.nex.generate("   "), "")
+
+    def test_cpt_uses_stored_text(self):
+        fact = "Roma e la capitale d'Italia."
+        self.nex.process(fact)
+        self.nex.compress(tag="roma", context=fact)
+        # stessa frase → stesso encoding → sim ~1 (anche a pesi casuali)
+        memories = self.nex.retrieve(query_text=fact)
+        self.assertGreaterEqual(len(memories), 1)
+        self.assertIn("Roma", memories[0]["context"])
+        grounded, used = format_cpt_prompt("Qual e la capitale?", memories)
+        self.assertTrue(used)
+        self.assertIn("Roma", grounded)
+
+    def test_remember_turn_stores_exchange(self):
+        self.nex.remember_turn("Chi sei?", "Sono NEX Dynamic.")
+        self.assertEqual(len(self.nex.memory), 1)
+        self.assertIn("Sono NEX Dynamic.", self.nex.memory.contexts[0])
+
+    def test_param_count_is_small(self):
+        total, trainable, _ = self.nex.engine.param_count()
+        # Motore di test ridotto: deve restare << 3M
+        self.assertLess(trainable, 3_000_000)
+        self.assertGreater(trainable, 1_000)
+
+
+if __name__ == "__main__":
+    unittest.main()

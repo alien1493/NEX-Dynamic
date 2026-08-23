@@ -41,9 +41,8 @@ while True:
         elif cmd == 'salva':
             nex.save_memory()
         else:
-            nex.chat(user_input, max_tokens=150, temperature=0.7)
-            nex.process(user_input)
-            nex.compress(tag=f"dialogo: {user_input[:30]}", context=user_input)
+            risposta = nex.chat(user_input, max_tokens=150, temperature=0.7)
+            nex.remember_turn(user_input, risposta)
 
     except KeyboardInterrupt:
         nex.save_memory()

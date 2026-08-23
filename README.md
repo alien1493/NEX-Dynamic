@@ -46,11 +46,14 @@ Come il cervello umano: un motore compatto che recupera i ricordi rilevanti dal 
 |---|---|
 | `omega_core.py` | Architettura core: GRU, neuroni spiking, memoria associativa |
 | `nex_engine.py` | Motore base NexEngine + FractalFixed (neuroni virtuali) |
-| `nex_memory.py` | Sistema memoria GPS su disco |
-| `nex_dynamic.py` | Sistema completo: espansione / elaborazione / compressione |
+| `nex_memory.py` | Sistema memoria GPS su disco (matrice + dedup + testi) |
+| `nex_cpt.py` | CPT: i ricordi GPS diventano contesto di prompt |
+| `nex_generate.py` | Nucleus sampling + speech cellulare UTF-8 |
+| `nex_dynamic.py` | Sistema completo: espansione / elaborazione / compressione / `generate()` |
 | `train_italian.py` | Training TBPTT su corpus italiano (57MB) |
 | `NexDynamic_IT.py` | Interfaccia conversazionale italiana |
-| `test_nex.py` | Script di test automatico |
+| `test_nex.py` | Test di generazione (richiede checkpoint) |
+| `test_nex_core.py` | Test misurabili GPS / CPT / UTF-8 (senza checkpoint) |
 
 ---
 
@@ -58,7 +61,10 @@ Come il cervello umano: un motore compatto che recupera i ricordi rilevanti dal 
 
 ```bash
 # Installa dipendenze
-pip install torch datasets numpy
+pip install -r requirements.txt
+
+# Test core (GPS, CPT, UTF-8) — non serve il checkpoint
+python -m unittest test_nex_core
 
 # Addestra su italiano
 python train_italian.py
@@ -75,9 +81,11 @@ python NexDynamic_IT.py
 ## Architettura
 
 ### Ciclo di vita per ogni input
-1. **ESPANSIONE** - il GPS cerca i ricordi piu' rilevanti per il contesto corrente
-2. **ELABORAZIONE** - il motore processa usando i ricordi come contesto
-3. **COMPRESSIONE** - salva il nuovo ricordo nella memoria GPS
+1. **ESPANSIONE** - il GPS cerca i ricordi piu' rilevanti *una volta* per sequenza
+2. **CPT** - i testi recuperati vengono iniettati come `Contesto: … / Domanda: … / Risposta:`
+3. **ELABORAZIONE** - il motore processa usando vettore GPS + prompt grounded
+4. **SPEECH CELLULARE** - `generate()` emette caratteri UTF-8 completi (niente dump `[195]`)
+5. **COMPRESSIONE** - `remember_turn()` salva domanda e risposta nella memoria GPS
 
 ### FractalFixed (neuroni virtuali)
 Proiezione sinusoidale con omega fisso (Random Fourier Features):
@@ -101,3 +109,20 @@ Corpus da 57.3MB:
 - Libri opus_books: 2.4MB
 
 Tecnica: TBPTT (chunk 16 step), batch 32, seq 128, LR 3e-5.
+
+---
+
+## Gap vs ChatGPT (misura onesta)
+
+NEX non e' ancora al livello di ChatGPT. I meccanismi nativi per chiudere il gap
+sono CPT + GPS + speech cellulare, non un transformer piu' grande.
+
+| Capacita' | ChatGPT | NEX oggi |
+|---|---|---|
+| Recupero fatti dal contesto | pesi + window | GPS + CPT (testato in `test_nex_core`) |
+| Output valido (UTF-8/token) | tokenizer | speech cellulare UTF-8 |
+| Multi-turno | history testuale | `remember_turn()` nella GPS |
+| Fluenza / istruzioni | ~100B+ pesi | motore 3M, serve checkpoint addestrato |
+
+Prossimo passo misurabile: addestrare il checkpoint e valutare hit-rate CPT
+su un set di fatti (stesso formato `Contesto/Domanda/Risposta` del corpus).

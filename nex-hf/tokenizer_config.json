@@ -1,0 +1,6 @@
+{
+  "tokenizer_class": "NexByteTokenizer",
+  "model_max_length": 128,
+  "pad_token": "<pad>",
+  "eos_token": "\\n"
+}

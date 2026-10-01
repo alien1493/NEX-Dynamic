@@ -7,6 +7,7 @@
       "Quale citta e capitale italiana?",
       "Capitale dell'Italia?"
     ],
+    "answers": ["Roma", "Roma", "Roma"],
     "must_contain": ["Roma"]
   },
   {
@@ -17,6 +18,7 @@
       "Autore della Divina Commedia?",
       "Cosa ha scritto Dante Alighieri?"
     ],
+    "answers": ["Dante Alighieri", "Dante Alighieri", "Divina Commedia"],
     "must_contain": ["Dante"]
   },
   {
@@ -27,6 +29,7 @@
       "Autore della Gioconda?",
       "Cosa ha dipinto Leonardo da Vinci?"
     ],
+    "answers": ["Leonardo", "Leonardo", "Gioconda"],
     "must_contain": ["Leonardo"]
   },
   {
@@ -37,6 +40,7 @@
       "Fiume di Roma?",
       "Dove scorre il Tevere?"
     ],
+    "answers": ["Tevere", "Tevere", "Roma"],
     "must_contain": ["Tevere"]
   },
   {
@@ -47,6 +51,7 @@
       "Vulcano di Napoli?",
       "Dov'e il Vesuvio?"
     ],
+    "answers": ["Vesuvio", "Vesuvio", "Napoli"],
     "must_contain": ["Vesuvio"]
   },
   {
@@ -57,6 +62,7 @@
       "Padre del metodo scientifico?",
       "Cosa ha fatto Galileo?"
     ],
+    "answers": ["Galileo", "Galileo Galilei", "metodo scientifico"],
     "must_contain": ["Galileo"]
   },
   {
@@ -67,6 +73,7 @@
       "Quanti parametri ha NEX?",
       "NEX ha una memoria esterna?"
     ],
+    "answers": ["NEX", "3 milioni", "GPS"],
     "must_contain": ["NEX"]
   },
   {
@@ -77,6 +84,7 @@
       "Cattedrale di Milano?",
       "Dove si trova il Duomo di Milano?"
     ],
+    "answers": ["Duomo", "Duomo di Milano", "Milano"],
     "must_contain": ["Milano"]
   }
 ]

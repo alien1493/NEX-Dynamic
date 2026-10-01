@@ -65,7 +65,8 @@ def main(argv=None):
         print(format_report(result))
         print()
         print("Gap vs ChatGPT: hybrid deve recuperare parafrasi; vector (solo h)")
-        print("resta debole a pesi casuali. La fluenza generate() e' un altro asse.")
+        print("resta debole a pesi casuali. generate() copia dal GPS:")
+        print("  python eval_generation_hitrate.py")
 
     hybrid_hit1 = result["metrics"].get("hybrid", {}).get("hit@1", 0.0)
     if hybrid_hit1 < args.min_hybrid_hit1:

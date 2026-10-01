@@ -14,6 +14,7 @@ import torch
 import torch.nn.functional as F
 
 from nex_cpt import format_cpt_prompt, format_turn, select_memories, format_alpaca
+from nex_copy import copy_from_context, copy_from_memories, emit_cells, leading_name
 from nex_generate import Utf8CellDecoder, apply_top_k, apply_top_p, sample_byte
 from nex_memory import GPSMemory
 from nex_dynamic import DynamicNex
@@ -399,6 +400,100 @@ class TestGerminalHitRate(unittest.TestCase):
         hits = self.nex.retrieve(query_text="Qual e la capitale d'Italia?", mode="hybrid")
         self.assertGreaterEqual(len(hits), 1)
         self.assertIn("Roma", hits[0]["context"])
+
+
+class TestCopyFromCPT(unittest.TestCase):
+    def test_who_and_which_return_the_name(self):
+        self.assertEqual(
+            copy_from_context("Qual e la capitale d'Italia?", "Roma e la capitale d'Italia."),
+            "Roma",
+        )
+        self.assertEqual(
+            copy_from_context(
+                "Chi ha scritto la Divina Commedia?",
+                "Dante Alighieri ha scritto la Divina Commedia.",
+            ),
+            "Dante Alighieri",
+        )
+        self.assertEqual(
+            copy_from_context(
+                "Chi ha dipinto la Gioconda?",
+                "Leonardo da Vinci ha dipinto la Gioconda.",
+            ),
+            "Leonardo da Vinci",
+        )
+
+    def test_what_returns_grounded_fact(self):
+        fact = "Dante Alighieri ha scritto la Divina Commedia."
+        out = copy_from_context("Cosa ha scritto Dante Alighieri?", fact)
+        self.assertIn("Divina Commedia", out)
+
+    def test_where_returns_place(self):
+        self.assertEqual(
+            copy_from_context("Dove scorre il Tevere?", "Il Tevere e il fiume che attraversa Roma."),
+            "Roma",
+        )
+
+    def test_leading_name_keeps_particles(self):
+        self.assertEqual(leading_name("Leonardo da Vinci ha dipinto la Gioconda."), "Leonardo da Vinci")
+        self.assertEqual(leading_name("Il Tevere e il fiume che attraversa Roma."), "Tevere")
+
+    def test_weak_lex_does_not_copy(self):
+        memories = [{
+            "sim": 0.9,
+            "lex_sim": 0.02,
+            "context": "Roma e la capitale d'Italia.",
+        }]
+        self.assertEqual(copy_from_memories("Ciao, come stai?", memories), "")
+
+    def test_emit_cells_preserves_utf8(self):
+        self.assertEqual(emit_cells("perché è Roma"), "perché è Roma")
+
+    def test_all_germinal_golds_are_copied(self):
+        from nex_germinal import iter_queries, load_facts
+        for item in load_facts():
+            fact = item["fact"]
+            for _, query, gold in iter_queries(item):
+                out = copy_from_context(query, fact)
+                self.assertIn(
+                    gold.lower(), out.lower(),
+                    msg=f"{item['id']}: {query!r} gold={gold!r} out={out!r}",
+                )
+
+
+class TestGenerationHitRate(unittest.TestCase):
+    def setUp(self):
+        self.tmpdir = tempfile.mkdtemp(prefix="nex_gen_")
+        self.nex = DynamicNex(
+            device=torch.device("cpu"),
+            memory_path=self.tmpdir,
+            h=32,
+            bottleneck=64,
+            top_k=3,
+        )
+
+    def tearDown(self):
+        shutil.rmtree(self.tmpdir, ignore_errors=True)
+
+    def test_generate_copies_answer_from_gps(self):
+        from nex_germinal import evaluate_generation, load_facts, seed_facts
+        facts = load_facts()
+        self.assertEqual(seed_facts(self.nex, facts), len(facts))
+        result = evaluate_generation(self.nex, facts=facts, copy="auto")
+        self.assertGreaterEqual(result["metrics"]["hit"], 0.8)
+        roma = [r for r in result["rows"] if r["id"] == "capitale_italia"]
+        self.assertTrue(roma)
+        self.assertIn("Roma", roma[0]["output"])
+
+    def test_sft_examples_are_cpt_shaped(self):
+        from nex_germinal import facts_to_sft
+        from nex_cpt import format_alpaca
+        rows = facts_to_sft()
+        self.assertEqual(len(rows), 24)
+        text = format_alpaca(rows[0]["instruction"], rows[0]["input"], rows[0]["output"])
+        self.assertIn("Contesto:", text)
+        self.assertIn("Domanda:", text)
+        self.assertIn("Risposta:", text)
 
 
 if __name__ == "__main__":

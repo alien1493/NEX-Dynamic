@@ -9,6 +9,7 @@ import torch.nn.functional as F
 from nex_memory import GPSMemory
 from nex_engine import NexEngine
 from nex_cpt import format_cpt_prompt, format_turn
+from nex_copy import copy_from_memories, emit_cells
 from nex_generate import sample_byte, Utf8CellDecoder
 
 class DynamicNex:
@@ -257,12 +258,14 @@ class DynamicNex:
 
     def generate(self, prompt, max_tokens=150, temperature=0.8,
                  top_p=0.9, top_k=0, use_memory=True, ground=True,
-                 stop_on_newline=True, continue_state=True):
+                 copy="auto", stop_on_newline=True, continue_state=True):
         """
         Genera testo e lo restituisce come stringa UTF-8.
 
         - GPS consultato UNA volta sul prompt (non ad ogni byte)
         - ground=True inietta i testi recuperati in formato CPT
+        - copy='auto': se CPT ha un ricordo utile, copia la risposta dal testo GPS
+          (meccanismo nativo: knowledge-in-GPS). False = solo motore neurale.
         - speech cellulare: emette solo caratteri UTF-8 completi
         - top_p default 0.9 (nucleus, stile ChatGPT)
         """
@@ -276,6 +279,11 @@ class DynamicNex:
         if use_memory and len(self.memory) > 0:
             memories = self.retrieve(query_text=prompt)
             memory_ctx = self._blend_vectors(memories)
+
+        if copy in (True, "auto") and memories:
+            copied = copy_from_memories(prompt, memories)
+            if copied:
+                return emit_cells(copied)
 
         grounded = prompt
         if ground and memories:

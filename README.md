@@ -50,6 +50,7 @@ Come il cervello umano: un motore compatto che recupera i ricordi rilevanti dal 
 | `nex_gps_lex.py` | Recupero lessicale (parole + trigrammi, niente transformer) |
 | `nex_germinal.py` | Semina fatti e hit-rate CPT su parafrasi |
 | `nex_cpt.py` | CPT: i ricordi GPS diventano contesto di prompt |
+| `nex_copy.py` | Copia cellulare: generate() emette la risposta dal testo GPS |
 | `nex_generate.py` | Nucleus sampling + speech cellulare UTF-8 |
 | `nex_dynamic.py` | Sistema completo: espansione / elaborazione / compressione / `generate()` |
 | `nex_hf.py` | Cartella HuggingFace (config + tokenizer byte + pesi) |
@@ -60,6 +61,8 @@ Come il cervello umano: un motore compatto che recupera i ricordi rilevanti dal 
 | `test_nex.py` | Test di generazione (richiede checkpoint) |
 | `test_nex_core.py` | Test misurabili GPS / CPT / UTF-8 / Germinal (senza checkpoint) |
 | `eval_cpt_hitrate.py` | Hit-rate CPT su parafrasi (`data/germinal_facts.json`) |
+| `eval_generation_hitrate.py` | Hit-rate di **generazione** (copia dal CPT, stessi fatti) |
+| `train_cpt_copy.py` | SFT Contesto/Domanda/Risposta sui fatti Germinal |
 
 ---
 
@@ -74,6 +77,12 @@ python -m unittest test_nex_core
 
 # Hit-rate CPT su parafrasi (fatti seminati, no checkpoint)
 python eval_cpt_hitrate.py
+
+# Hit-rate di generazione: generate() deve copiare la risposta dal GPS
+python eval_generation_hitrate.py
+
+# SFT sul formato Contesto/Domanda/Risposta (copia CPT)
+python train_cpt_copy.py --smoke
 
 # Addestra su italiano
 python train_italian.py
@@ -101,8 +110,9 @@ python train_unsloth.py --model nex-hf --max-steps 100 --lora-r 16
 1. **ESPANSIONE** - il GPS cerca i ricordi piu' rilevanti *una volta* per sequenza
 2. **CPT** - i testi recuperati vengono iniettati come `Contesto: … / Domanda: … / Risposta:`
 3. **ELABORAZIONE** - il motore processa usando vettore GPS + prompt grounded
-4. **SPEECH CELLULARE** - `generate()` emette caratteri UTF-8 completi (niente dump `[195]`)
-5. **COMPRESSIONE** - `remember_turn()` salva domanda e risposta nella memoria GPS
+4. **COPIA CELLULARE** - se il ricordo e' utile, `generate()` emette lo span/fatto GPS (UTF-8)
+5. **SPEECH NEURALE** - fallback: nucleus sampling a byte se non c'e' nulla da copiare
+6. **COMPRESSIONE** - `remember_turn()` salva domanda e risposta nella memoria GPS
 
 ### FractalFixed (neuroni virtuali)
 Proiezione sinusoidale con omega fisso (Random Fourier Features):
@@ -141,12 +151,13 @@ sono CPT + GPS + speech cellulare, non un transformer piu' grande.
 |---|---|---|
 | Recupero fatti dal contesto | pesi + window | GPS + CPT (testato in `test_nex_core`) |
 | Recupero per parafrasi | pesi semantici | GPS ibrido lessico+vettore (`eval_cpt_hitrate.py`) |
+| Copia della risposta dal contesto | attenzione sui pesi | copia cellulare GPS (`eval_generation_hitrate.py`) |
 | Output valido (UTF-8/token) | tokenizer | speech cellulare UTF-8 |
 | Multi-turno | history testuale | `remember_turn()` nella GPS |
-| Fluenza / copia dal contesto CPT | ~100B+ pesi | motore 3M: il fatto e' nel prompt, generate() deve ancora imparare a copiarlo |
+| Fluenza aperta (senza fatto in GPS) | ~100B+ pesi | motore 3M: SFT Contesto/Domanda/Risposta avviato (`train_cpt_copy.py`), non ancora al livello ChatGPT |
 
-Prossimo passo misurabile: SFT sul formato `Contesto/Domanda/Risposta` e
-hit-rate di **generazione** (non solo retrieval) sui fatti Germinal.
+Prossimo passo misurabile: SFT su corpus italiano in formato CPT e win-rate
+di fluenza su domande *non* coperte dalla GPS (il buco che resta vs ChatGPT).
 
 ---
 

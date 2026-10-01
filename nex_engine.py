@@ -29,7 +29,12 @@ class NexEngine(nn.Module):
     def __init__(self, vocab_size=256, emb_dim=128, h=256, k=128,
                  a=1024, bottleneck=8192):
         super().__init__()
+        self.vocab_size = vocab_size
+        self.emb_dim = emb_dim
         self.h   = h
+        self.k   = k
+        self.a   = a
+        self.bottleneck = bottleneck
         self.emb = nn.Embedding(vocab_size, emb_dim)
 
         # Cella GRU + memoria associativa (da omega_core)
@@ -70,6 +75,20 @@ class NexEngine(nn.Module):
         """Dato lo stato interno, predice il prossimo byte."""
         v = self.virtual_neurons(h_state)
         return self.fc(v)
+
+    def forward_sequence(self, input_ids, memory_context=None):
+        """
+        Sequenza batched stile causal LM.
+        input_ids: [B, T] → logits [B, T, vocab]
+        logits[:, t] predice il byte successivo a input_ids[:, t].
+        """
+        h = None
+        table = None
+        logits = []
+        for t in range(input_ids.size(1)):
+            h, table = self.forward_step(input_ids[:, t], h, table, memory_context)
+            logits.append(self.predict(h))
+        return torch.stack(logits, dim=1)
 
     def param_count(self):
         total     = sum(p.numel() for p in self.parameters())

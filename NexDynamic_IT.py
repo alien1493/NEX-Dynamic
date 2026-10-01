@@ -6,19 +6,23 @@ import os
 from nex_dynamic import DynamicNex
 
 CHECKPOINT  = "nex_italian_checkpoint.pt"
+GGUF_PATH   = "nex_italian.gguf"
 MEMORY_PATH = "nex_italian_memory"
 
 print("="*55)
 print("   NEX-Dynamic ITALIANO")
 print("="*55)
 
-nex = DynamicNex(memory_path=MEMORY_PATH, bottleneck=8192, h=256)
-
 if os.path.exists(CHECKPOINT):
+    nex = DynamicNex(memory_path=MEMORY_PATH, bottleneck=8192, h=256)
     nex.engine.load_state_dict(torch.load(CHECKPOINT, map_location=nex.device))
     print(f"[+] Modello italiano caricato: {CHECKPOINT}")
+elif os.path.exists(GGUF_PATH):
+    nex = DynamicNex.load_gguf(GGUF_PATH, memory_path=MEMORY_PATH)
 else:
-    print("[!] Checkpoint non trovato. Esegui prima: python train_italian.py")
+    nex = DynamicNex(memory_path=MEMORY_PATH, bottleneck=8192, h=256)
+    print("[!] Checkpoint/GGUF non trovato. Esegui: python train_italian.py")
+    print("    poi: python nex_gguf.py export nex_italian_checkpoint.pt nex_italian.gguf")
 
 nex.stats()
 
@@ -41,9 +45,8 @@ while True:
         elif cmd == 'salva':
             nex.save_memory()
         else:
-            nex.chat(user_input, max_tokens=150, temperature=0.7)
-            nex.process(user_input)
-            nex.compress(tag=f"dialogo: {user_input[:30]}", context=user_input)
+            risposta = nex.chat(user_input, max_tokens=150, temperature=0.7)
+            nex.remember_turn(user_input, risposta)
 
     except KeyboardInterrupt:
         nex.save_memory()

@@ -51,11 +51,8 @@ if __name__ == "__main__":
             elif cmd == 'salva':
                 nex.save_memory()
             else:
-                # Genera risposta
-                nex.chat(user_input)
-                # Aggiorna stato e salva ricordo
-                nex.process(user_input)
-                nex.compress(tag=f"dialogo: {user_input[:30]}", context=user_input)
+                risposta = nex.chat(user_input)
+                nex.remember_turn(user_input, risposta)
 
         except KeyboardInterrupt:
             nex.save_memory()

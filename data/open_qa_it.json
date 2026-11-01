@@ -1,0 +1,250 @@
+{
+  "unknown": [
+    {
+      "id": "mondiali_2140",
+      "query": "Chi ha vinto i mondiali di calcio del 2140?",
+      "gold": ""
+    },
+    {
+      "id": "unobtanium",
+      "query": "Qual e il numero atomico dell'unobtanium?",
+      "gold": ""
+    },
+    {
+      "id": "zzxqoria",
+      "query": "Dove sorge la citta sommersa di Zzxqoria?",
+      "gold": ""
+    },
+    {
+      "id": "sinfonia_k999",
+      "query": "Chi ha composto la sinfonia galattica K-999?",
+      "gold": ""
+    }
+  ],
+  "items": [
+    {
+      "id": "colosseo",
+      "train": {
+        "instruction": "Cos'e il Colosseo?",
+        "output": "Il Colosseo e un anfiteatro antico."
+      },
+      "queries": [
+        "Che cos'e il Colosseo?",
+        "Il Colosseo che tipo di monumento e?",
+        "A cosa corrisponde il Colosseo?"
+      ],
+      "answers": ["anfiteatro", "anfiteatro", "anfiteatro"],
+      "must_contain": ["anfiteatro"]
+    },
+    {
+      "id": "firenze",
+      "train": {
+        "instruction": "Cos'e Firenze nel Rinascimento?",
+        "output": "Firenze e la culla del Rinascimento."
+      },
+      "queries": [
+        "Firenze che ruolo ha nel Rinascimento?",
+        "Perche si parla di Firenze e Rinascimento?",
+        "Cosa rappresenta Firenze per il Rinascimento?"
+      ],
+      "answers": ["culla", "culla", "culla"],
+      "must_contain": ["Firenze"]
+    },
+    {
+      "id": "verdi",
+      "train": {
+        "instruction": "Chi e Giuseppe Verdi?",
+        "output": "Giuseppe Verdi e un compositore di opera lirica."
+      },
+      "queries": [
+        "Chi era Giuseppe Verdi?",
+        "Cosa ha composto Giuseppe Verdi?",
+        "Giuseppe Verdi di cosa si occupava?"
+      ],
+      "answers": ["Verdi", "opera", "opera"],
+      "must_contain": ["Verdi"]
+    },
+    {
+      "id": "fermi",
+      "train": {
+        "instruction": "Chi e Enrico Fermi?",
+        "output": "Enrico Fermi e un fisico nucleare."
+      },
+      "queries": [
+        "Chi era Enrico Fermi?",
+        "Enrico Fermi che lavoro faceva?",
+        "Di quale scienza si occupava Enrico Fermi?"
+      ],
+      "answers": ["Fermi", "fisico", "nucleare"],
+      "must_contain": ["Fermi"]
+    },
+    {
+      "id": "po",
+      "train": {
+        "instruction": "Qual e il fiume Po?",
+        "output": "Il Po e il fiume piu lungo della penisola."
+      },
+      "queries": [
+        "Che fiume e il Po?",
+        "Il fiume Po quanto e lungo?",
+        "Perche il Po e un fiume importante?"
+      ],
+      "answers": ["fiume", "lungo", "fiume"],
+      "must_contain": ["Po"]
+    },
+    {
+      "id": "sicilia",
+      "train": {
+        "instruction": "Cos'e la Sicilia?",
+        "output": "La Sicilia e l'isola piu grande del Mediterraneo."
+      },
+      "queries": [
+        "Che cos'e la Sicilia?",
+        "La Sicilia che tipo di terra e?",
+        "Dove si colloca la Sicilia nel Mediterraneo?"
+      ],
+      "answers": ["isola", "isola", "Mediterraneo"],
+      "must_contain": ["Sicilia"]
+    },
+    {
+      "id": "leopardi",
+      "train": {
+        "instruction": "Chi e Giacomo Leopardi?",
+        "output": "Giacomo Leopardi ha scritto L'Infinito."
+      },
+      "queries": [
+        "Chi era Giacomo Leopardi?",
+        "Cosa ha scritto Giacomo Leopardi?",
+        "Quale canto ha composto Giacomo Leopardi?"
+      ],
+      "answers": ["Leopardi", "Infinito", "Infinito"],
+      "must_contain": ["Leopardi"]
+    },
+    {
+      "id": "michelangelo",
+      "train": {
+        "instruction": "Chi e Michelangelo?",
+        "output": "Michelangelo ha scolpito il David."
+      },
+      "queries": [
+        "Chi era Michelangelo?",
+        "Cosa ha scolpito Michelangelo?",
+        "Quale statua ha fatto Michelangelo?"
+      ],
+      "answers": ["Michelangelo", "David", "David"],
+      "must_contain": ["Michelangelo"]
+    },
+    {
+      "id": "garibaldi",
+      "train": {
+        "instruction": "Chi e Giuseppe Garibaldi?",
+        "output": "Giuseppe Garibaldi ha guidato la spedizione dei Mille."
+      },
+      "queries": [
+        "Chi era Giuseppe Garibaldi?",
+        "Cosa ha guidato Giuseppe Garibaldi?",
+        "Quale spedizione ha fatto Giuseppe Garibaldi?"
+      ],
+      "answers": ["Garibaldi", "Mille", "Mille"],
+      "must_contain": ["Garibaldi"]
+    },
+    {
+      "id": "venezia",
+      "train": {
+        "instruction": "Cos'e Venezia?",
+        "output": "Venezia e la citta costruita sulla laguna."
+      },
+      "queries": [
+        "Che cos'e Venezia?",
+        "Venezia dove e costruita?",
+        "Su cosa sorge la citta di Venezia?"
+      ],
+      "answers": ["laguna", "laguna", "laguna"],
+      "must_contain": ["Venezia"]
+    },
+    {
+      "id": "marconi",
+      "train": {
+        "instruction": "Chi e Guglielmo Marconi?",
+        "output": "Guglielmo Marconi ha inventato la radio."
+      },
+      "queries": [
+        "Chi era Guglielmo Marconi?",
+        "Cosa ha inventato Guglielmo Marconi?",
+        "Quale invenzione si deve a Guglielmo Marconi?"
+      ],
+      "answers": ["Marconi", "radio", "radio"],
+      "must_contain": ["Marconi"]
+    },
+    {
+      "id": "volta",
+      "train": {
+        "instruction": "Chi e Alessandro Volta?",
+        "output": "Alessandro Volta ha inventato la pila elettrica."
+      },
+      "queries": [
+        "Chi era Alessandro Volta?",
+        "Cosa ha inventato Alessandro Volta?",
+        "Quale invenzione si deve ad Alessandro Volta?"
+      ],
+      "answers": ["Volta", "pila", "pila"],
+      "must_contain": ["Volta"]
+    },
+    {
+      "id": "san_marino",
+      "train": {
+        "instruction": "Cos'e San Marino?",
+        "output": "San Marino e una antica repubblica indipendente."
+      },
+      "queries": [
+        "Che cos'e San Marino?",
+        "San Marino che forma di stato e?",
+        "San Marino e una repubblica?"
+      ],
+      "answers": ["repubblica", "repubblica", "repubblica"],
+      "must_contain": ["Marino"]
+    },
+    {
+      "id": "alpi",
+      "train": {
+        "instruction": "Cosa sono le Alpi?",
+        "output": "Le Alpi sono la catena montuosa a nord della penisola."
+      },
+      "queries": [
+        "Che cosa sono le Alpi?",
+        "Le Alpi che tipo di montagna sono?",
+        "Dove si trovano le Alpi?"
+      ],
+      "answers": ["catena", "montuosa", "nord"],
+      "must_contain": ["Alpi"]
+    },
+    {
+      "id": "pirandello",
+      "train": {
+        "instruction": "Chi e Luigi Pirandello?",
+        "output": "Luigi Pirandello ha scritto Sei personaggi in cerca d'autore."
+      },
+      "queries": [
+        "Chi era Luigi Pirandello?",
+        "Cosa ha scritto Luigi Pirandello?",
+        "Quale opera ha scritto Luigi Pirandello?"
+      ],
+      "answers": ["Pirandello", "personaggi", "personaggi"],
+      "must_contain": ["Pirandello"]
+    },
+    {
+      "id": "pizza",
+      "train": {
+        "instruction": "Cos'e la pizza margherita?",
+        "output": "La pizza margherita ha pomodoro, mozzarella e basilico."
+      },
+      "queries": [
+        "Che cos'e la pizza margherita?",
+        "La pizza margherita quali ingredienti ha?",
+        "Di cosa e fatta la pizza margherita?"
+      ],
+      "answers": ["pomodoro", "mozzarella", "basilico"],
+      "must_contain": ["pizza"]
+    }
+  ]
+}

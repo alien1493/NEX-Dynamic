@@ -1,0 +1,90 @@
+[
+  {
+    "id": "capitale_italia",
+    "fact": "Roma e la capitale d'Italia.",
+    "queries": [
+      "Qual e la capitale d'Italia?",
+      "Quale citta e capitale italiana?",
+      "Capitale dell'Italia?"
+    ],
+    "answers": ["Roma", "Roma", "Roma"],
+    "must_contain": ["Roma"]
+  },
+  {
+    "id": "dante",
+    "fact": "Dante Alighieri ha scritto la Divina Commedia.",
+    "queries": [
+      "Chi ha scritto la Divina Commedia?",
+      "Autore della Divina Commedia?",
+      "Cosa ha scritto Dante Alighieri?"
+    ],
+    "answers": ["Dante Alighieri", "Dante Alighieri", "Divina Commedia"],
+    "must_contain": ["Dante"]
+  },
+  {
+    "id": "leonardo",
+    "fact": "Leonardo da Vinci ha dipinto la Gioconda.",
+    "queries": [
+      "Chi ha dipinto la Gioconda?",
+      "Autore della Gioconda?",
+      "Cosa ha dipinto Leonardo da Vinci?"
+    ],
+    "answers": ["Leonardo", "Leonardo", "Gioconda"],
+    "must_contain": ["Leonardo"]
+  },
+  {
+    "id": "tevere",
+    "fact": "Il Tevere e il fiume che attraversa Roma.",
+    "queries": [
+      "Quale fiume attraversa Roma?",
+      "Fiume di Roma?",
+      "Dove scorre il Tevere?"
+    ],
+    "answers": ["Tevere", "Tevere", "Roma"],
+    "must_contain": ["Tevere"]
+  },
+  {
+    "id": "vesuvio",
+    "fact": "Il Vesuvio e il vulcano vicino a Napoli.",
+    "queries": [
+      "Quale vulcano e vicino a Napoli?",
+      "Vulcano di Napoli?",
+      "Dov'e il Vesuvio?"
+    ],
+    "answers": ["Vesuvio", "Vesuvio", "Napoli"],
+    "must_contain": ["Vesuvio"]
+  },
+  {
+    "id": "galileo",
+    "fact": "Galileo Galilei e considerato il padre del metodo scientifico.",
+    "queries": [
+      "Chi e Galileo Galilei?",
+      "Padre del metodo scientifico?",
+      "Cosa ha fatto Galileo?"
+    ],
+    "answers": ["Galileo", "Galileo Galilei", "metodo scientifico"],
+    "must_contain": ["Galileo"]
+  },
+  {
+    "id": "nex",
+    "fact": "NEX-Dynamic e un motore da 3 milioni di parametri con memoria GPS esterna.",
+    "queries": [
+      "Cos'e NEX-Dynamic?",
+      "Quanti parametri ha NEX?",
+      "NEX ha una memoria esterna?"
+    ],
+    "answers": ["NEX", "3 milioni", "GPS"],
+    "must_contain": ["NEX"]
+  },
+  {
+    "id": "duomo_milano",
+    "fact": "Il Duomo di Milano e la cattedrale gotica in piazza del Duomo.",
+    "queries": [
+      "Cos'e il Duomo di Milano?",
+      "Cattedrale di Milano?",
+      "Dove si trova il Duomo di Milano?"
+    ],
+    "answers": ["Duomo", "Duomo di Milano", "Milano"],
+    "must_contain": ["Milano"]
+  }
+]

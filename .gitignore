@@ -2,6 +2,8 @@
 # Checkpoint grandi
 *.pt
 *.pth
+*.gguf
+nex-hf/pytorch_model.bin
 
 # Memoria GPS (generata dal training)
 nex_italian_memory/
